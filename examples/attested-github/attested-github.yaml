@@ -1,0 +1,77 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+displayName: Attested GitHub writes
+description: >-
+  Gives the sandbox a workload identity of its own and bounds what it may
+  write to GitHub through the API: it may open pull requests and comment
+  in the repositories one pattern admits, and nothing else. Each write
+  carries a stamp naming the sandbox, so a reader can tell the agent's
+  text from the person's even though both use the person's credential.
+
+kind: mixin
+provides: ["attested-github"]
+version: "1.0.0"
+
+args:
+  # A host/owner/repo pattern with at most one `*`, which also matches
+  # `/`: `github.com/*` is every repository on GitHub, `github.com/docker/*`
+  # one organization, `github.com/docker/sandboxes` one repository.
+  repo:
+    default: github.com/*
+    pattern: '^github\.com(/[A-Za-z0-9._*-]+)+$'
+    description: Repository pattern the sandbox may write to, as github.com/owner/repo with at most one `*`
+
+capabilities:
+  # The stamp is this identity's, so the bounds below need it: a host that
+  # cannot mint one refuses the create rather than running unattested.
+  - type: com.docker.sandbox/workload-identity@1
+    description: Attribute GitHub writes to this sandbox
+    config:
+      trailers: full
+      ledger: required
+
+  # Constraints, not grants: reaching GitHub is the network policy's
+  # business and authenticating is credential@1's. Composed with another
+  # kit that declares the capability, the actions intersect, so this kit
+  # can only narrow what the other allows.
+  - type: com.docker.sandbox/github-write@1
+    description: Open pull requests and comment in ${{ kit.args.repo }}
+    config:
+      repos: ["${{ kit.args.repo }}"]
+      # Written out, never an arg: the grant a user reads names each kind
+      # of write. `review.approve` and `pull-request.merge` are absent on
+      # purpose; a kit that wants either lists it by name.
+      actions:
+        - pull-request.create
+        - comment.create
+      stamp: visible
+
+  # Offer both versions during the runtime rollout; select one.
+  - type: com.docker.sandbox/agent-context@1
+    optional: true
+    config: &agent-context
+      content: |
+        # Attested GitHub writes
+
+        This sandbox has an identity of its own. What you write to GitHub
+        is posted with the user's credential, and the host adds a stamp
+        naming this sandbox to each body and records the write in its
+        ledger.
+
+        - Through the GitHub API you may open pull requests and comment on
+          issues and pull requests in `${{ kit.args.repo }}`. Every other
+          write is refused: editing, reviewing, approving, merging,
+          labelling, closing. The refusal names the rule; tell the user
+          what was refused rather than trying another route.
+        - Write through the REST API. GraphQL mutations are refused, and
+          `gh pr create` and `gh pr comment` send them, so use `gh api`:
+          `gh api repos/OWNER/REPO/pulls -f title=TITLE -f head=BRANCH -f base=BASE -f body=BODY`
+          opens a pull request and
+          `gh api repos/OWNER/REPO/issues/NUMBER/comments -f body=BODY`
+          comments on an issue or a pull request. Reads are unaffected.
+        - Leave the stamp alone. A body that already carries one has it
+          replaced, so copying a stamp from elsewhere attributes nothing.
+
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config: *agent-context
