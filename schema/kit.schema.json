@@ -872,6 +872,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "com.docker.sandbox/github-write@1"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "config"
+            ],
+            "properties": {
+              "config": {
+                "$ref": "capabilities/com.docker.sandbox/github-write@1.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "com.docker.sandbox/workload-token@1"
               }
             },

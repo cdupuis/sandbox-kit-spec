@@ -229,6 +229,7 @@ var checks = append(append(gitIdentityChecks, hostMountChecks...), []check{
 				{capability: capDockerAuth, fixture: "docker-auth"},
 				{capability: capWorkloadIdentity, fixture: fixtureWorkloadIdentity},
 				{capability: capGitPush, fixture: fixtureGitPush},
+				{capability: capGitHubWrite, fixture: fixtureGitHubWrite},
 				{capability: capWorkloadToken, fixture: fixtureWorkloadToken},
 				{capability: capCrossAppAccess, fixture: fixtureCrossAppAccess},
 				{capability: capMCPRegistration, fixture: fixtureMCPRegistration},
@@ -940,6 +941,7 @@ const (
 	capKitRegistry              = "com.docker.sandbox/kit-registry@1"
 	capWorkloadIdentity         = "com.docker.sandbox/workload-identity@1"
 	capGitPush                  = "com.docker.sandbox/git-push@1"
+	capGitHubWrite              = "com.docker.sandbox/github-write@1"
 	capWorkloadToken            = "com.docker.sandbox/workload-token@1"
 	capCrossAppAccess           = "com.docker.sandbox/cross-app-access@1"
 	capMCPRegistration          = "com.docker.sandbox/mcp-registration@1"
@@ -956,6 +958,7 @@ const (
 	fixtureSkillsOptional   = "skills-optional"
 	fixtureWorkloadIdentity = "workload-identity"
 	fixtureGitPush          = "git-push"
+	fixtureGitHubWrite      = "github-write"
 	fixtureWorkloadToken    = "workload-token"
 	fixtureCrossAppAccess   = "cross-app-access"
 	fixtureMCPRegistration  = "mcp-registration"

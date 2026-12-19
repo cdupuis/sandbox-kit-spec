@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "com.docker.sandbox/github-write@1",
+  "description": "Bounds on what the sandbox may write to GitHub through its API: repositories, kinds of write, and how each write is stamped with the sandbox's identity. actions is always stated; every other field narrows. Singleton; contributions intersect. A pattern is a literal with at most one *, which matches any sequence of characters including /. The @1 names the capability contract, including this config schema and observable behavior. RELEASES.md defines when versions move.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "actions"
+  ],
+  "properties": {
+    "repos": {
+      "$ref": "#/definitions/repoPatterns",
+      "description": "host/owner/repo patterns the sandbox may write to, such as github.com/docker/*. Omit to allow every repository; an empty list is an error."
+    },
+    "actions": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "The kinds of write the sandbox may perform, written out rather than supplied through a reference. An empty list admits none. review.approve and pull-request.merge are granted by name only.",
+      "items": {
+        "enum": [
+          "pull-request.create",
+          "pull-request.edit",
+          "issue.create",
+          "issue.edit",
+          "comment.create",
+          "comment.edit",
+          "review.comment",
+          "review.request-changes",
+          "review.approve",
+          "pull-request.merge"
+        ]
+      }
+    },
+    "stamp": {
+      "description": "visible adds a line of visible text naming the sandbox to each stamped body; hidden leaves it out. The hidden block is added either way. Omit for visible.",
+      "anyOf": [
+        {
+          "enum": [
+            "visible",
+            "hidden"
+          ]
+        },
+        {
+          "$ref": "../../definitions/kit-arg.schema.json#/definitions/bearing"
+        }
+      ]
+    },
+    "merge": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Rules for pull-request.merge, stated only alongside that action.",
+      "properties": {
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Merge methods the sandbox may use. Omit to allow any.",
+          "items": {
+            "enum": [
+              "merge",
+              "squash",
+              "rebase"
+            ]
+          }
+        },
+        "base": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Fully qualified ref patterns the pull request's base branch must match, such as refs/heads/main. Omit to allow any base.",
+          "items": {
+            "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^refs/[A-Za-z0-9._*-]+(/[A-Za-z0-9._*-]+)*$",
+                "not": {
+                  "pattern": "\\*.*\\*"
+                }
+              },
+              {
+                "$ref": "../../definitions/kit-arg.schema.json#/definitions/bearing"
+              }
+            ]
+          }
+        },
+        "repos": {
+          "$ref": "#/definitions/repoPatterns",
+          "description": "Patterns that narrow repos for merges. Omit to allow every repository repos admits."
+        }
+      }
+    }
+  },
+  "definitions": {
+    "repoPatterns": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "anyOf": [
+          {
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(/[A-Za-z0-9._*-]+)+$",
+            "not": {
+              "pattern": "\\*.*\\*"
+            }
+          },
+          {
+            "$ref": "../../definitions/kit-arg.schema.json#/definitions/bearing"
+          }
+        ]
+      }
+    }
+  }
+}

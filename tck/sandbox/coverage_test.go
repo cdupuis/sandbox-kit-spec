@@ -107,7 +107,7 @@ var covers = map[string][]string{
 	// The refusal probe composes one required fixture per unclaimed
 	// well-known type, which is lifecycle's refusal duty exercised for
 	// every claimant.
-	"conformance.md §2.2/required-unclaimed-refused": {"lifecycle@1/required-unsatisfiable-refused", "long-running@1/required-unsatisfiable-refused", "auto-restart@1/required-unsatisfiable-refused", "open-url@1/required-unsatisfiable-refused", "workload-identity@1/unavailable-refuses-required", "git-push@1/unavailable-refuses-required", "workload-token@1/unavailable-refuses-required", "cross-app-access@1/unavailable-refuses-required", "mcp-registration@1/unavailable-refuses-required"},
+	"conformance.md §2.2/required-unclaimed-refused": {"lifecycle@1/required-unsatisfiable-refused", "long-running@1/required-unsatisfiable-refused", "auto-restart@1/required-unsatisfiable-refused", "open-url@1/required-unsatisfiable-refused", "workload-identity@1/unavailable-refuses-required", "git-push@1/unavailable-refuses-required", "github-write@1/unavailable-refuses-required", "workload-token@1/unavailable-refuses-required", "cross-app-access@1/unavailable-refuses-required", "mcp-registration@1/unavailable-refuses-required"},
 
 	// The writable-layer control distinguishes persistence from keeping
 	// the old container; composition changes exercise reattachment too.
@@ -393,6 +393,30 @@ var waived = map[string]string{
 	"git-push@1/refusal-explained":              "needs a git remote fixture; not exercised yet",
 	"git-push@1/outcomes-recorded":              "needs a git remote fixture and a ledger the adapter exposes; not exercised yet",
 	"git-push@1/host-floor":                     "host-internal: the runtime's own floor has no in-sandbox symptom distinct from the Kit's rule",
+	"github-write@1/actions-stated":             "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/actions-enumerated":         "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/actions-unique":             "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/pattern-grammar":            "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/values-enumerated":          "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/merge-states-rule":          "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/merge-needs-action":         "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/fields-closed":              "grammar rule, judged by the spec package's validators and schema tests",
+	"github-write@1/undeclared-refused":         "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/graphql-mutations-refused":  "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/approve-merge-named":        "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/approve-merge-shown":        "host-internal: how a runtime words its grant prompt is not exposed by the adapter contract",
+	"github-write@1/merge-bounded":              "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/merge-attributed":           "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/protection-refused":         "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/body-stamped":               "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/kit-stamped":                "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/stamp-mode-honored":         "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/hidden-stamp-honored":       "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/foreign-stamp-removed":      "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/unstampable-refused":        "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/refusal-explained":          "needs an identity-minting adapter and a GitHub API fixture; not exercised yet",
+	"github-write@1/outcomes-recorded":          "needs a GitHub API fixture and a ledger the adapter exposes; not exercised yet",
+	"github-write@1/body-not-recorded":          "needs a GitHub API fixture and a ledger the adapter exposes; not exercised yet",
 	"resources@1/never-undercut-workload":       "needs a multi-declaration fixture; not exercised yet",
 
 	// Statements about what a runtime must not trust or must keep to

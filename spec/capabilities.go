@@ -65,6 +65,7 @@ var configTypes = map[string]reflect.Type{
 	CapabilityAgentInteractiveSessions: reflect.TypeFor[AgentInteractiveSessions](),
 	CapabilityWorkloadIdentity:         reflect.TypeFor[WorkloadIdentity](),
 	CapabilityGitPush:                  reflect.TypeFor[GitPush](),
+	CapabilityGitHubWrite:              reflect.TypeFor[GitHubWrite](),
 	CapabilityWorkloadToken:            reflect.TypeFor[WorkloadToken](),
 	CapabilityCrossAppAccess:           reflect.TypeFor[CrossAppAccess](),
 	CapabilityMCPRegistration:          reflect.TypeFor[MCPRegistration](),
@@ -697,6 +698,22 @@ func GitPushOf(needs []Capability) (*GitPush, error) {
 			return nil, err
 		}
 		return &p, nil
+	}
+	return nil, nil
+}
+
+// GitHubWriteOf returns the github-write policy, or nil when none is
+// declared.
+func GitHubWriteOf(needs []Capability) (*GitHubWrite, error) {
+	for _, n := range needs {
+		if n.Type != CapabilityGitHubWrite {
+			continue
+		}
+		var w GitHubWrite
+		if err := DecodeCapabilityConfig(n, &w); err != nil {
+			return nil, err
+		}
+		return &w, nil
 	}
 	return nil, nil
 }

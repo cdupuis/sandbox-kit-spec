@@ -75,7 +75,7 @@ func allCapabilityTypes() []string {
 		CapabilityUSBDevice, CapabilityResources, CapabilityPrivileged, CapabilityDockerd, CapabilityKitRegistry,
 		CapabilityAgentSessions, CapabilityAgentInteractiveSessions, CapabilityACP, CapabilityLifecycle, CapabilityAgentContext, CapabilityAgentContextV2,
 		CapabilityAgentSkills, CapabilityAgentSkill, CapabilitySbx, CapabilityLongRunning, CapabilityAutoRestart, CapabilityOpenURL, CapabilitySSHAgent, CapabilityGitIdentity, CapabilityDockerAuth,
-		CapabilityWorkloadIdentity, CapabilityGitPush, CapabilityWorkloadToken, CapabilityCrossAppAccess, CapabilityMCPRegistration,
+		CapabilityWorkloadIdentity, CapabilityGitPush, CapabilityGitHubWrite, CapabilityWorkloadToken, CapabilityCrossAppAccess, CapabilityMCPRegistration,
 	}
 }
 
@@ -343,6 +343,23 @@ func TestSchemaMatchesSpecConstants(t *testing.T) {
 	for _, field := range []string{"signed", "trailer"} {
 		assertAcceptsKitArg(t, at(t, commits, field), "bearing")
 	}
+
+	gitHubWrite := loadJSON(t, perTypeSchemaPath(CapabilityGitHubWrite))
+	require.Equal(t, []any{"actions"}, gitHubWrite["required"], "a github-write that names no list has not said what it admits")
+	actions := at(t, gitHubWrite, "properties", "actions", "items")
+	require.ElementsMatch(t, GitHubWriteActions(), actions["enum"], "actions are written out, so the schema offers no reference")
+	repoPatterns := at(t, gitHubWrite, "definitions", "repoPatterns", "items")
+	require.Equal(t, gitPushRemote.String(), literalPattern(t, repoPatterns))
+	assertAcceptsKitArg(t, repoPatterns, "bearing")
+	require.Equal(t, "#/definitions/repoPatterns", at(t, gitHubWrite, "properties", "repos")["$ref"])
+	require.ElementsMatch(t, []any{GitHubStampVisible, GitHubStampHidden}, literalEnum(t, at(t, gitHubWrite, "properties", "stamp")))
+	assertAcceptsKitArg(t, at(t, gitHubWrite, "properties", "stamp"), "bearing")
+	merge := at(t, gitHubWrite, "properties", "merge")
+	require.Equal(t, float64(1), merge["minProperties"], "merge rules stating nothing bound nothing")
+	require.ElementsMatch(t, GitHubWriteMergeMethods(), at(t, merge, "properties", "methods", "items")["enum"])
+	require.Equal(t, gitPushRef.String(), literalPattern(t, at(t, merge, "properties", "base", "items")))
+	assertAcceptsKitArg(t, at(t, merge, "properties", "base", "items"), "bearing")
+	require.Equal(t, "#/definitions/repoPatterns", at(t, merge, "properties", "repos")["$ref"])
 
 	lifecycle := loadJSON(t, perTypeSchemaPath(CapabilityLifecycle))
 	fileMode := at(t, lifecycle, "properties", "files", "items", "properties", "mode")

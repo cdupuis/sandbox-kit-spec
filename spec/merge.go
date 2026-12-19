@@ -572,11 +572,12 @@ type capabilityMerge struct {
 	// contribution's storage claims the engine store it owns.
 	docker *keyed
 
-	// identity and push hold the folded policy of every contributor; the
-	// entry's Name and Optional follow the first author and the
-	// required-wins rule like every other merged entry.
-	identity *keyed
-	push     *keyed
+	// identity, push and githubWrite hold the folded policy of every
+	// contributor; the entry's Name and Optional follow the first author
+	// and the required-wins rule like every other merged entry.
+	identity    *keyed
+	push        *keyed
+	githubWrite *keyed
 
 	interactiveSessions *keyed
 	newSession          []string
@@ -696,6 +697,22 @@ func (m *capabilityMerge) add(reference string, n Capability) error {
 			merged, err := MergeGitPushes(a, b)
 			if err != nil {
 				return nil, fmt.Errorf("merge: %s and %s %w", m.push.reference, reference, err)
+			}
+			return merged, nil
+		})
+
+	case CapabilityGitHubWrite:
+		return mergeFolded(&m.githubWrite, reference, n, func(held, asked Capability) (any, error) {
+			var a, b GitHubWrite
+			if err := decodeForMerge(m.githubWrite.reference, held, &a); err != nil {
+				return nil, err
+			}
+			if err := decodeForMerge(reference, asked, &b); err != nil {
+				return nil, err
+			}
+			merged, err := MergeGitHubWrites(a, b)
+			if err != nil {
+				return nil, fmt.Errorf("merge: %s and %s %w", m.githubWrite.reference, reference, err)
 			}
 			return merged, nil
 		})
@@ -1065,6 +1082,9 @@ func (m *capabilityMerge) finish() ([]Capability, []ContextSource, error) {
 	}
 	if m.push != nil {
 		out = append(out, m.push.capability)
+	}
+	if m.githubWrite != nil {
+		out = append(out, m.githubWrite.capability)
 	}
 	if m.sessions != nil {
 		out = append(out, m.sessions.capability)

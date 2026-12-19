@@ -454,6 +454,13 @@ const (
 	// intersect, so a mixin can only narrow what the workload allows.
 	CapabilityGitPush = "com.docker.sandbox/git-push@1"
 
+	// CapabilityGitHubWrite bounds what the sandbox may write to GitHub
+	// through its API: repositories, kinds of write, and how each write
+	// is stamped with the sandbox's identity. Config decodes to
+	// GitHubWrite. Singleton; contributions intersect, so a mixin can
+	// only narrow what the workload allows.
+	CapabilityGitHubWrite = "com.docker.sandbox/github-write@1"
+
 	// CapabilityWorkloadToken asks the runtime to present the sandbox's
 	// identity to one relying party: a short-lived, audience-bound token
 	// the runtime obtains from its identity issuer and injects into
@@ -908,6 +915,64 @@ const (
 	GitPushRequire = "require"
 	GitPushPrefer  = "prefer"
 	GitPushIgnore  = "ignore"
+)
+
+// GitHubWrite is CapabilityGitHubWrite's config. Actions lists what the
+// sandbox may write and is always stated; the other fields narrow where
+// and how.
+type GitHubWrite struct {
+	// Repos are host/owner/repo patterns the sandbox may write to, in
+	// the git-push remote grammar. Omitted admits every repository.
+	Repos []string `json:"repos,omitempty" yaml:"repos,omitempty"`
+	// Actions are the kinds of write the sandbox may perform. An empty
+	// list admits none.
+	Actions []string `json:"actions" yaml:"actions"`
+	// Stamp is GitHubStampVisible or GitHubStampHidden; omitted means
+	// visible.
+	Stamp string `json:"stamp,omitempty" yaml:"stamp,omitempty"`
+	// Merge bounds GitHubActionPullRequestMerge and is stated only
+	// alongside it.
+	Merge *GitHubWriteMerge `json:"merge,omitempty" yaml:"merge,omitempty"`
+}
+
+// GitHubWriteMerge are the rules a merge must meet. Each omitted field
+// leaves that dimension unbounded.
+type GitHubWriteMerge struct {
+	// Methods are the merge methods the sandbox may use.
+	Methods []string `json:"methods,omitempty" yaml:"methods,omitempty"`
+	// Base are fully qualified ref patterns the pull request's base
+	// branch must match.
+	Base []string `json:"base,omitempty" yaml:"base,omitempty"`
+	// Repos narrow GitHubWrite.Repos for merges.
+	Repos []string `json:"repos,omitempty" yaml:"repos,omitempty"`
+}
+
+// GitHubWrite actions. Approve and merge are granted by name only: no
+// other action implies them.
+const (
+	GitHubActionPullRequestCreate    = "pull-request.create"
+	GitHubActionPullRequestEdit      = "pull-request.edit"
+	GitHubActionIssueCreate          = "issue.create"
+	GitHubActionIssueEdit            = "issue.edit"
+	GitHubActionCommentCreate        = "comment.create"
+	GitHubActionCommentEdit          = "comment.edit"
+	GitHubActionReviewComment        = "review.comment"
+	GitHubActionReviewRequestChanges = "review.request-changes"
+	GitHubActionReviewApprove        = "review.approve"
+	GitHubActionPullRequestMerge     = "pull-request.merge"
+)
+
+// GitHubWrite stamp modes.
+const (
+	GitHubStampVisible = "visible"
+	GitHubStampHidden  = "hidden"
+)
+
+// GitHubWrite merge methods, as GitHub's merge endpoint spells them.
+const (
+	GitHubMergeMethodMerge  = "merge"
+	GitHubMergeMethodSquash = "squash"
+	GitHubMergeMethodRebase = "rebase"
 )
 
 // APIKey configures proxy injection of an API key on outbound requests.

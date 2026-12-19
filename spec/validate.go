@@ -496,6 +496,7 @@ var singletonCapabilities = map[string]bool{
 	CapabilityOpenURL:                  true,
 	CapabilityWorkloadIdentity:         true,
 	CapabilityGitPush:                  true,
+	CapabilityGitHubWrite:              true,
 }
 
 // deref unwraps pointer and interface layers, the way JSON marshaling
@@ -1181,6 +1182,11 @@ func (c *entryCheck) checkTyped(path string, i int, n Capability) bool {
 			c.errs.add(err)
 			return false
 		}
+	case CapabilityGitHubWrite:
+		if _, err := validateGitHubWriteNeed(path, i, n); err != nil {
+			c.errs.add(err)
+			return false
+		}
 	case CapabilityWorkloadToken:
 		if _, err := validateWorkloadTokenNeed(path, i, n); err != nil {
 			c.errs.add(err)
@@ -1606,6 +1612,9 @@ func validatePresenceRules(path string, i int, n Capability) error {
 	}
 	if n.Type == CapabilityGitPush {
 		return validateGitPushPresence(path, i, n)
+	}
+	if n.Type == CapabilityGitHubWrite {
+		return validateGitHubWritePresence(path, i, n)
 	}
 	if n.Type == CapabilityAgentInteractiveSessions {
 		// Whether a verb is stated is its meaning, so its nulls and its

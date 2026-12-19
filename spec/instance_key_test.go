@@ -120,6 +120,7 @@ func TestArityOf(t *testing.T) {
 		CapabilityGitIdentity:              AritySingleton,
 		CapabilityWorkloadIdentity:         AritySingleton,
 		CapabilityGitPush:                  AritySingleton,
+		CapabilityGitHubWrite:              AritySingleton,
 		CapabilityCredential:               ArityInstance,
 		CapabilityWorkloadToken:            ArityInstance,
 		CapabilityCrossAppAccess:           ArityInstance,

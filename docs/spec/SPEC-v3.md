@@ -642,7 +642,8 @@ effective merged descriptor:
 `dockerd@1`, `kit-registry@1`, `agent-sessions@1`,
 `agent-interactive-sessions@1`, `lifecycle@1`, `sbx@1`, `long-running@1`,
 `auto-restart@1`, `open-url@1`,
-`git-identity@1`, `workload-identity@1`, `git-push@1`.
+`git-identity@1`, `workload-identity@1`, `git-push@1`,
+`github-write@1`.
 
 The two `network-policy` versions are additionally **exclusive of each
 other**: a descriptor states one of them, never both. They describe the
@@ -936,6 +937,7 @@ behavior** for a runtime supporting the type:
 | `com.docker.sandbox/git-identity@1` | [git-identity@1](capabilities/com.docker.sandbox/git-identity@1.md) | singleton, config-less |
 | `com.docker.sandbox/workload-identity@1` | [workload-identity@1](capabilities/com.docker.sandbox/workload-identity@1.md) | singleton |
 | `com.docker.sandbox/git-push@1` | [git-push@1](capabilities/com.docker.sandbox/git-push@1.md) | singleton |
+| `com.docker.sandbox/github-write@1` | [github-write@1](capabilities/com.docker.sandbox/github-write@1.md) | singleton |
 | `com.docker.sandbox/workload-token@1` | [workload-token@1](capabilities/com.docker.sandbox/workload-token@1.md) | per name |
 | `com.docker.sandbox/cross-app-access@1` | [cross-app-access@1](capabilities/com.docker.sandbox/cross-app-access@1.md) | per name |
 | `com.docker.sandbox/mcp-registration@1` | [mcp-registration@1](capabilities/com.docker.sandbox/mcp-registration@1.md) | per name |
@@ -999,10 +1001,11 @@ a Kit's surface in the lock and diff a candidate's against it:
   volume to `dockerd@1` widens nothing; adding `dockerd@1` to a Kit
   granted `privileged@1` alone widens storage. `autoStart` decides only
   who starts the engine, so changing it widens nothing.
-- `workload-identity@1` and `git-push@1` contribute their type and
-  config digest to the service surface: the first enrolls the sandbox
-  with the runtime's ledger, and the second's bounds are part of what
-  made the grant acceptable, so a change to either stops for approval.
+- `workload-identity@1`, `git-push@1` and `github-write@1` contribute
+  their type and config digest to the service surface: the first
+  enrolls the sandbox with the runtime's ledger, and the bounds of the
+  other two are part of what made the grant acceptable, so a change to
+  any of them stops for approval.
 - `workload-token@1` contributes its type and config digest to the
   service surface: it lets the sandbox authenticate as itself to the
   declared audience, so a change of audience or inject domains stops
@@ -1203,6 +1206,7 @@ error. In that order they reconcile into one descriptor:
 | `resources@1`, `agent-sessions@1`, `agent-interactive-sessions@1` | At most one of them may declare each; an identical restatement is the same ask, anything else is an error. They describe the whole sandbox, not a grant to it. |
 | `workload-identity@1` | Contributions fold into one identity: `full` trailers win over `short`, a `required` ledger over `preferred`. |
 | `git-push@1` | Contributions intersect: `exclude` lists union, `deny` wins over `allow`, the stricter commit rule wins. Two different `remotes` or `refs.include` lists conflict. |
+| `github-write@1` | Contributions intersect: the merged `actions` and `merge.methods` are those every contribution lists, and `visible` wins over `hidden`. Two different `repos`, `merge.base` or `merge.repos` lists conflict, as do two `merge.methods` lists with nothing in common. |
 | `workload-token@1` | Union keyed on `name`. Identical restatements collapse and required wins over optional; one name with a different `audience` or `inject` list conflicts. |
 | `cross-app-access@1` | Union keyed on `name`. Identical restatements collapse and required wins over optional; one name with a different `issuer`, `resource`, `scopes` or `inject` list conflicts. |
 | `mcp-registration@1` | Union keyed on `name`. Identical restatements collapse and required wins over optional; one name with a different `url` or `access` conflicts. |

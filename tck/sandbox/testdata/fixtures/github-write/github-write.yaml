@@ -1,0 +1,10 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: GitHub write bounds
+description: Admits pull requests and comments on one organization's repositories
+capabilities:
+  - type: com.docker.sandbox/github-write@1
+    config:
+      repos: [github.com/docker/*]
+      actions: [pull-request.create, comment.create]
