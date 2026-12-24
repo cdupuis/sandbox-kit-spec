@@ -933,6 +933,12 @@ type GitHubWrite struct {
 	// Merge bounds GitHubActionPullRequestMerge and is stated only
 	// alongside it.
 	Merge *GitHubWriteMerge `json:"merge,omitempty" yaml:"merge,omitempty"`
+	// Dispatch bounds GitHubActionWorkflowDispatch and is stated exactly
+	// when actions lists it.
+	Dispatch *GitHubWriteDispatch `json:"dispatch,omitempty" yaml:"dispatch,omitempty"`
+	// Rerun bounds GitHubActionRunRerunFailedJobs and is stated exactly
+	// when actions lists it.
+	Rerun *GitHubWriteRerun `json:"rerun,omitempty" yaml:"rerun,omitempty"`
 }
 
 // GitHubWriteMerge are the rules a merge must meet. Each omitted field
@@ -947,8 +953,30 @@ type GitHubWriteMerge struct {
 	Repos []string `json:"repos,omitempty" yaml:"repos,omitempty"`
 }
 
-// GitHubWrite actions. Approve and merge are granted by name only: no
-// other action implies them.
+// GitHubWriteDispatch are the workflow runs the sandbox may start.
+type GitHubWriteDispatch struct {
+	// Workflows are file names under .github/workflows, written out.
+	Workflows []string `json:"workflows" yaml:"workflows"`
+	// Refs are the full branch or tag refs a run may start on, written
+	// out.
+	Refs []string `json:"refs" yaml:"refs"`
+	// Repos narrow GitHubWrite.Repos for dispatches.
+	Repos []string `json:"repos,omitempty" yaml:"repos,omitempty"`
+}
+
+// GitHubWriteRerun are the workflow runs whose failed jobs the sandbox
+// may rerun.
+type GitHubWriteRerun struct {
+	// Workflows are file names under .github/workflows, written out.
+	Workflows []string `json:"workflows" yaml:"workflows"`
+	// Repos narrow GitHubWrite.Repos for reruns.
+	Repos []string `json:"repos,omitempty" yaml:"repos,omitempty"`
+}
+
+// GitHubWrite actions. Approve, merge, dispatch and rerun are granted by
+// name only: no other action implies them. Dispatch and rerun also carry
+// a block naming the workflows they reach, since a run can do anything
+// its workflow does.
 const (
 	GitHubActionPullRequestCreate    = "pull-request.create"
 	GitHubActionPullRequestEdit      = "pull-request.edit"
@@ -960,6 +988,8 @@ const (
 	GitHubActionReviewRequestChanges = "review.request-changes"
 	GitHubActionReviewApprove        = "review.approve"
 	GitHubActionPullRequestMerge     = "pull-request.merge"
+	GitHubActionWorkflowDispatch     = "workflow.dispatch"
+	GitHubActionRunRerunFailedJobs   = "run.rerun-failed-jobs"
 )
 
 // GitHubWrite stamp modes.

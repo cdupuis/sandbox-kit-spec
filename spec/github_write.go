@@ -6,6 +6,18 @@ import (
 	"strings"
 )
 
+var (
+	// gitHubWorkflowFile is a file name under .github/workflows. A
+	// numeric workflow id or a path would let a request name a different
+	// file than the grant does, so neither is accepted, and neither is *.
+	gitHubWorkflowFile = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(yml|yaml)$`)
+
+	// gitHubDispatchRef is a full branch or tag ref with no *. A short
+	// name can be a branch and a tag at once, so only a full ref names
+	// the one ref a run starts on.
+	gitHubDispatchRef = regexp.MustCompile(`^refs/(heads|tags)/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+)
+
 // GitHubWriteActions lists every action a github-write entry may name,
 // in the order the capability page tables them.
 func GitHubWriteActions() []string {
@@ -15,6 +27,7 @@ func GitHubWriteActions() []string {
 		GitHubActionCommentCreate, GitHubActionCommentEdit,
 		GitHubActionReviewComment, GitHubActionReviewRequestChanges, GitHubActionReviewApprove,
 		GitHubActionPullRequestMerge,
+		GitHubActionWorkflowDispatch, GitHubActionRunRerunFailedJobs,
 	}
 }
 
@@ -43,22 +56,43 @@ func validateGitHubWriteNeed(path string, i int, n Capability) (*GitHubWrite, er
 	if err := validateEnum(path+".config.stamp", i, "github-write stamp", w.Stamp, GitHubStampVisible, GitHubStampHidden); err != nil {
 		return nil, err
 	}
-	if w.Merge == nil {
-		return &w, nil
+	if w.Merge != nil {
+		if !slices.Contains(w.Actions, GitHubActionPullRequestMerge) {
+			return nil, fieldErrorf(path+".config.merge", "capabilities[%d]: github-write merge states rules for %s, which actions does not list", i, GitHubActionPullRequestMerge)
+		}
+		if err := validateGitHubWriteLiterals(path+".config.merge.methods", i, "merge.methods", w.Merge.Methods, GitHubWriteMergeMethods()); err != nil {
+			return nil, err
+		}
+		if err := validateGitHubWritePatterns(path+".config.merge.base", i, "merge.base", w.Merge.Base, gitPushRef,
+			"a base pattern starts with refs/ and has at most one *"); err != nil {
+			return nil, err
+		}
+		if err := validateGitHubWritePatterns(path+".config.merge.repos", i, "merge.repos", w.Merge.Repos, gitPushRemote,
+			"a repository is host/owner/repo with a lowercase DNS host and at most one *"); err != nil {
+			return nil, err
+		}
 	}
-	if !slices.Contains(w.Actions, GitHubActionPullRequestMerge) {
-		return nil, fieldErrorf(path+".config.merge", "capabilities[%d]: github-write merge states rules for %s, which actions does not list", i, GitHubActionPullRequestMerge)
+	const workflowRule = "a workflow is its file name under .github/workflows, such as promote.yml: no path, number or *"
+	const repoRule = "a repository is host/owner/repo with a lowercase DNS host and at most one *"
+	if w.Dispatch != nil {
+		if err := validateGitHubWritePatterns(path+".config.dispatch.workflows", i, "dispatch.workflows", w.Dispatch.Workflows, gitHubWorkflowFile, workflowRule); err != nil {
+			return nil, err
+		}
+		if err := validateGitHubWritePatterns(path+".config.dispatch.refs", i, "dispatch.refs", w.Dispatch.Refs, gitHubDispatchRef,
+			"a ref is refs/heads/<branch> or refs/tags/<tag>, written out with no *"); err != nil {
+			return nil, err
+		}
+		if err := validateGitHubWritePatterns(path+".config.dispatch.repos", i, "dispatch.repos", w.Dispatch.Repos, gitPushRemote, repoRule); err != nil {
+			return nil, err
+		}
 	}
-	if err := validateGitHubWriteLiterals(path+".config.merge.methods", i, "merge.methods", w.Merge.Methods, GitHubWriteMergeMethods()); err != nil {
-		return nil, err
-	}
-	if err := validateGitHubWritePatterns(path+".config.merge.base", i, "merge.base", w.Merge.Base, gitPushRef,
-		"a base pattern starts with refs/ and has at most one *"); err != nil {
-		return nil, err
-	}
-	if err := validateGitHubWritePatterns(path+".config.merge.repos", i, "merge.repos", w.Merge.Repos, gitPushRemote,
-		"a repository is host/owner/repo with a lowercase DNS host and at most one *"); err != nil {
-		return nil, err
+	if w.Rerun != nil {
+		if err := validateGitHubWritePatterns(path+".config.rerun.workflows", i, "rerun.workflows", w.Rerun.Workflows, gitHubWorkflowFile, workflowRule); err != nil {
+			return nil, err
+		}
+		if err := validateGitHubWritePatterns(path+".config.rerun.repos", i, "rerun.repos", w.Rerun.Repos, gitPushRemote, repoRule); err != nil {
+			return nil, err
+		}
 	}
 	return &w, nil
 }
@@ -74,13 +108,18 @@ func validateGitHubWritePresence(path string, i int, n Capability) error {
 	if err := gitHubWriteWrittenOut(path+".config.actions", i, "actions", actions); err != nil {
 		return err
 	}
-	for _, field := range []string{"repos", "stamp", "merge"} {
+	for _, field := range []string{"repos", "stamp", "merge", "dispatch", "rerun"} {
 		if v, present := n.Config[field]; present && v == nil {
 			return fieldErrorf(path+".config."+field, "capabilities[%d]: github-write %s must not be null", i, field)
 		}
 	}
 	if v, present := n.Config["repos"]; present && emptyList(v) {
 		return fieldErrorf(path+".config.repos", "capabilities[%d]: github-write repos is empty; omit it to allow every repository", i)
+	}
+	for _, b := range gitHubWriteBlocks {
+		if err := validateGitHubWriteBlock(path, i, n.Config, actions, b); err != nil {
+			return err
+		}
 	}
 	merge, present := n.Config["merge"]
 	if !present {
@@ -98,14 +137,80 @@ func validateGitHubWritePresence(path string, i int, n Capability) error {
 	return gitHubWriteWrittenOut(path+".config.merge.methods", i, "merge.methods", obj["methods"])
 }
 
+// gitHubWriteBlock is a block that bounds one action. Required lists
+// name what the action reaches and are written out; optional lists
+// narrow the entry's repos and may be references.
+type gitHubWriteBlock struct {
+	field, action      string
+	required, optional []string
+	reach              string
+}
+
+var gitHubWriteBlocks = []gitHubWriteBlock{
+	{field: "dispatch", action: GitHubActionWorkflowDispatch, required: []string{"workflows", "refs"}, optional: []string{"repos"},
+		reach: "the workflows and refs it may start"},
+	{field: "rerun", action: GitHubActionRunRerunFailedJobs, required: []string{"workflows"}, optional: []string{"repos"},
+		reach: "the workflows whose failed jobs it may rerun"},
+}
+
+// validateGitHubWriteBlock requires the block exactly when actions lists
+// its action. An action with no block would reach every workflow, and a
+// block with no action would read as a grant it is not.
+func validateGitHubWriteBlock(path string, i int, config map[string]any, actions any, b gitHubWriteBlock) error {
+	blockPath := path + ".config." + b.field
+	v, present := config[b.field]
+	var listed bool
+	switch list := actions.(type) {
+	case []any:
+		listed = slices.Contains(list, any(b.action))
+	case []string:
+		listed = slices.Contains(list, b.action)
+	}
+	switch {
+	case listed && !present:
+		return fieldErrorf(blockPath, "capabilities[%d]: github-write actions lists %s, so it must state %s with %s", i, b.action, b.field, b.reach)
+	case !listed && present:
+		return fieldErrorf(blockPath, "capabilities[%d]: github-write %s states rules for %s, which actions does not list", i, b.field, b.action)
+	case !present:
+		return nil
+	}
+	obj, ok := v.(map[string]any)
+	for _, field := range b.required {
+		if _, stated := obj[field]; !ok || !stated {
+			return fieldErrorf(blockPath, "capabilities[%d]: github-write %s must state %s", i, b.field, strings.Join(b.required, " and "))
+		}
+	}
+	for _, field := range b.required {
+		if v := obj[field]; v == nil || emptyList(v) {
+			return fieldErrorf(blockPath+"."+field, "capabilities[%d]: github-write %s.%s is empty; name at least one", i, b.field, field)
+		}
+	}
+	for _, field := range b.optional {
+		if v, stated := obj[field]; stated && (v == nil || emptyList(v)) {
+			return fieldErrorf(blockPath+"."+field, "capabilities[%d]: github-write %s.%s is empty; omit it instead", i, b.field, field)
+		}
+	}
+	for _, field := range b.required {
+		if err := gitHubWriteWrittenOut(blockPath+"."+field, i, b.field+"."+field, obj[field]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // gitHubWriteWrittenOut refuses a reference where the entry names what
 // it admits. It is a presence rule because a parameterized entry's
 // values are otherwise not judged until they are bound, by which time
 // the user has approved a grant that did not name them.
 func gitHubWriteWrittenOut(path string, i int, field string, v any) error {
 	values, _ := v.([]any)
-	if s, ok := v.(string); ok {
-		values = []any{s}
+	switch v := v.(type) {
+	case string:
+		values = []any{v}
+	case []string:
+		for _, s := range v {
+			values = append(values, s)
+		}
 	}
 	for _, item := range values {
 		if s, ok := item.(string); ok && (ContainsArgRef(s) || ContainsEnvRef(s)) {
@@ -147,11 +252,11 @@ func validateGitHubWriteLiterals(path string, i int, field string, values, allow
 }
 
 // MergeGitHubWrites intersects two policies into the one the merged kit
-// enforces: the actions and merge methods both list, and the visible
-// stamp when either asks for it. Two different pattern lists have no
-// single-list intersection, so they are refused and the authors asked to
-// agree on one. Merge rules survive only while the merged actions still
-// list the merge.
+// enforces: the actions, merge methods, workflows and dispatch refs both
+// list, and the visible stamp when either asks for it. Two different
+// pattern lists have no single-list intersection, so they are refused
+// and the authors asked to agree on one. A block of rules survives only
+// while the merged actions still list the action it bounds.
 func MergeGitHubWrites(a, b GitHubWrite) (GitHubWrite, error) {
 	out := GitHubWrite{
 		Actions: intersectOrdered(GitHubWriteActions(), a.Actions, b.Actions),
@@ -162,15 +267,58 @@ func MergeGitHubWrites(a, b GitHubWrite) (GitHubWrite, error) {
 		return GitHubWrite{}, err
 	}
 	out.Repos = repos
-	if !slices.Contains(out.Actions, GitHubActionPullRequestMerge) || (a.Merge == nil && b.Merge == nil) {
-		return out, nil
+	if slices.Contains(out.Actions, GitHubActionPullRequestMerge) && (a.Merge != nil || b.Merge != nil) {
+		if out.Merge, err = mergeGitHubWriteMerge(a.Merge, b.Merge); err != nil {
+			return GitHubWrite{}, err
+		}
 	}
+	if slices.Contains(out.Actions, GitHubActionWorkflowDispatch) && (a.Dispatch != nil || b.Dispatch != nil) {
+		var da, db GitHubWriteDispatch
+		if a.Dispatch != nil {
+			da = *a.Dispatch
+		}
+		if b.Dispatch != nil {
+			db = *b.Dispatch
+		}
+		dispatch := GitHubWriteDispatch{}
+		if dispatch.Workflows, err = gitHubWriteIntersect("dispatch.workflows", da.Workflows, db.Workflows); err != nil {
+			return GitHubWrite{}, err
+		}
+		if dispatch.Refs, err = gitHubWriteIntersect("dispatch.refs", da.Refs, db.Refs); err != nil {
+			return GitHubWrite{}, err
+		}
+		if dispatch.Repos, err = gitHubWriteSameOrSingle("dispatch.repos", da.Repos, db.Repos); err != nil {
+			return GitHubWrite{}, err
+		}
+		out.Dispatch = &dispatch
+	}
+	if slices.Contains(out.Actions, GitHubActionRunRerunFailedJobs) && (a.Rerun != nil || b.Rerun != nil) {
+		var ra, rb GitHubWriteRerun
+		if a.Rerun != nil {
+			ra = *a.Rerun
+		}
+		if b.Rerun != nil {
+			rb = *b.Rerun
+		}
+		rerun := GitHubWriteRerun{}
+		if rerun.Workflows, err = gitHubWriteIntersect("rerun.workflows", ra.Workflows, rb.Workflows); err != nil {
+			return GitHubWrite{}, err
+		}
+		if rerun.Repos, err = gitHubWriteSameOrSingle("rerun.repos", ra.Repos, rb.Repos); err != nil {
+			return GitHubWrite{}, err
+		}
+		out.Rerun = &rerun
+	}
+	return out, nil
+}
+
+func mergeGitHubWriteMerge(a, b *GitHubWriteMerge) (*GitHubWriteMerge, error) {
 	var ma, mb GitHubWriteMerge
-	if a.Merge != nil {
-		ma = *a.Merge
+	if a != nil {
+		ma = *a
 	}
-	if b.Merge != nil {
-		mb = *b.Merge
+	if b != nil {
+		mb = *b
 	}
 	merge := GitHubWriteMerge{}
 	switch {
@@ -181,17 +329,17 @@ func MergeGitHubWrites(a, b GitHubWrite) (GitHubWrite, error) {
 	default:
 		merge.Methods = intersectOrdered(GitHubWriteMergeMethods(), ma.Methods, mb.Methods)
 		if len(merge.Methods) == 0 {
-			return GitHubWrite{}, gitHubWriteMergeError{field: "merge.methods", disjoint: true}
+			return nil, gitHubWriteMergeError{field: "merge.methods", disjoint: true}
 		}
 	}
+	var err error
 	if merge.Base, err = gitHubWriteSameOrSingle("merge.base", ma.Base, mb.Base); err != nil {
-		return GitHubWrite{}, err
+		return nil, err
 	}
 	if merge.Repos, err = gitHubWriteSameOrSingle("merge.repos", ma.Repos, mb.Repos); err != nil {
-		return GitHubWrite{}, err
+		return nil, err
 	}
-	out.Merge = &merge
-	return out, nil
+	return &merge, nil
 }
 
 // mergeGitHubStamp keeps the stamp hidden only when every contribution
@@ -226,9 +374,31 @@ type gitHubWriteMergeError struct {
 
 func (e gitHubWriteMergeError) Error() string {
 	if e.disjoint {
-		return "both bound github-write " + e.field + " to lists with nothing in common; the merged kit could not merge at all, so one kit has to adopt the other's list"
+		return "both bound github-write " + e.field + " to lists with nothing in common; the merged kit would admit none of them, so one kit has to adopt the other's list"
 	}
 	return "both bound github-write " + e.field + " to different lists; the merged kit cannot write to the intersection of two patterns, so one kit has to adopt the other's list"
+}
+
+// gitHubWriteIntersect intersects two lists of written-out values, which
+// unlike patterns have an exact intersection. A list only one kit states
+// binds the merged kit alone.
+func gitHubWriteIntersect(field string, a, b []string) ([]string, error) {
+	switch {
+	case len(a) == 0:
+		return slices.Clone(b), nil
+	case len(b) == 0:
+		return slices.Clone(a), nil
+	}
+	out := []string{}
+	for _, v := range slices.Sorted(slices.Values(a)) {
+		if slices.Contains(b, v) {
+			out = append(out, v)
+		}
+	}
+	if len(out) == 0 {
+		return nil, gitHubWriteMergeError{field: field, disjoint: true}
+	}
+	return out, nil
 }
 
 func gitHubWriteSameOrSingle(field string, a, b []string) ([]string, error) {
