@@ -2,16 +2,20 @@
 
 Bounds on what the sandbox may write to GitHub through its API: which
 repositories, which kinds of write, and how each write is marked. Every
-write the bounds admit carries a stamp naming the sandbox, and every
+body the bounds admit carries a stamp naming the sandbox, and every
 write, admitted or refused, is recorded. The capability constrains the
 sandbox rather than granting it a credential; reaching GitHub is the
 network policy's business and authenticating to it is `credential@1`'s.
 Pushes over Git are `git-push@1`'s.
 
-- **Shape**: singleton; `actions` required, every other field optional.
+- **Shape**: singleton; `actions` required; `dispatch` and `rerun`
+  required exactly when `actions` lists the action each bounds; every
+  other field optional.
 - **Permission surface**: **yes** — the bounds are part of what made the
-  grant acceptable, and `review.approve` and `pull-request.merge` let
-  the sandbox satisfy a repository's review and merge rules.
+  grant acceptable, `review.approve` and `pull-request.merge` let
+  the sandbox satisfy a repository's review and merge rules, and
+  `workflow.dispatch` and `run.rerun-failed-jobs` run a repository's
+  workflows with its secrets.
 - **Requires**: `workload-identity@1` in the effective descriptor. The
   stamp is that identity's; a sandbox without one has nothing to mark a
   write with.
@@ -38,6 +42,13 @@ capabilities:
 | `merge.methods` | Merge methods the sandbox may use: `merge`, `squash`, `rebase`. Omitted: any. |
 | `merge.base` | Fully qualified ref patterns, in `git-push@1`'s ref grammar, the pull request's base branch must match: `refs/heads/main`. Omitted: any. |
 | `merge.repos` | Patterns that narrow `repos` for merges. Omitted: every repository `repos` admits. |
+| `dispatch` | Rules for `workflow.dispatch`, stated exactly when `actions` lists it. |
+| `dispatch.workflows` | Required. Workflow file names the sandbox may start: `promote.yml`. |
+| `dispatch.refs` | Required. Full refs the sandbox may start them on: `refs/heads/main` or `refs/tags/v1.2.0`. |
+| `dispatch.repos` | Patterns that narrow `repos` for dispatches. Omitted: every repository `repos` admits. |
+| `rerun` | Rules for `run.rerun-failed-jobs`, stated exactly when `actions` lists it. |
+| `rerun.workflows` | Required. Workflow file names whose runs' failed jobs the sandbox may rerun. |
+| `rerun.repos` | Patterns that narrow `repos` for reruns. Omitted: every repository `repos` admits. |
 
 | Action | Covers |
 |---|---|
@@ -51,11 +62,17 @@ capabilities:
 | `review.request-changes` | A review that requests changes |
 | `review.approve` | A review that approves |
 | `pull-request.merge` | Merging a pull request |
+| `workflow.dispatch` | Starting a workflow that `dispatch` names, on a ref it names |
+| `run.rerun-failed-jobs` | Rerunning the failed jobs of a run of a workflow that `rerun` names |
 
 `review.approve` and `pull-request.merge` are granted by name only. An
 approval can satisfy a required-review rule and a merge changes a
 protected branch, so a Kit that wants either lists it, and no other
 action stands in for it.
+
+No action covers cancelling a run, rerunning a whole run or a single
+job, approving a fork's run, or reviewing a deployment; see
+[Workflows](#workflows).
 
 - The entry **MUST** state `actions`; a policy that names no list has <!-- tck: github-write@1/actions-stated -->
   not said whether it admits anything.
@@ -71,6 +88,17 @@ action stands in for it.
 - `merge` **MUST** state at least one rule. <!-- tck: github-write@1/merge-states-rule -->
 - `merge` **MUST NOT** be stated unless `actions` lists <!-- tck: github-write@1/merge-needs-action -->
   `pull-request.merge`.
+- An entry that lists `workflow.dispatch` or `run.rerun-failed-jobs` <!-- tck: github-write@1/workflow-rules-stated -->
+  **MUST** state the block that bounds it: `dispatch` with `workflows`
+  and `refs`, or `rerun` with `workflows`. A grant to start or rerun
+  workflows names which.
+- `dispatch` and `rerun` **MUST NOT** be stated unless `actions` lists <!-- tck: github-write@1/workflow-rules-need-action -->
+  the action each bounds.
+- Every workflow and every dispatch ref **MUST** be written out, in a <!-- tck: github-write@1/workflow-names-literal -->
+  list that is not empty and repeats no value. A workflow is a file
+  name directly under `.github/workflows` ending in `.yml` or `.yaml`.
+  A dispatch ref is a full `refs/heads/` or `refs/tags/` ref. Neither is
+  a path, a bare number, a `*` or a reference.
 - The entry **MUST NOT** state a field this page does not define. <!-- tck: github-write@1/fields-closed -->
 
 ## The stamp
@@ -96,6 +124,79 @@ Under `stamp: visible` the block is preceded by one line that begins
 `<sub>Sandbox-Id:` and shows the same identifier to a person reading
 the rendered page. That line is a courtesy, not evidence: only the
 block, checked against the runtime's ledger, says who wrote the text.
+
+## Workflows
+
+```yaml
+capabilities:
+  - type: com.docker.sandbox/workload-identity@1
+  - type: com.docker.sandbox/github-write@1
+    description: Start the promotion from main and rerun its failed jobs
+    config:
+      repos: [github.com/docker/*]
+      actions: [pull-request.create, workflow.dispatch, run.rerun-failed-jobs]
+      dispatch:
+        workflows: [promote.yml]
+        refs: [refs/heads/main]
+        repos: [github.com/docker/narwhal]
+      rerun:
+        workflows: [promote.yml]
+        repos: [github.com/docker/narwhal]
+```
+
+GitHub's [Create a workflow dispatch
+event](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+endpoint, `POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches`,
+takes the workflow by its number or by its file name. The runtime
+admits the file name only, compared with `dispatch.workflows` exactly.
+A number names a file the request does not show. `gh workflow run`
+looks the workflow up and posts its number, so it is refused; post
+with the file name instead:
+
+```sh
+gh api repos/docker/narwhal/actions/workflows/promote.yml/dispatches \
+  -f ref=refs/heads/main
+```
+
+The body's `ref` is, in GitHub's words, "a branch or tag name". A
+repository can hold a branch and a tag both called `main`, and a short
+`ref` does not say which one the workflow runs from. The runtime
+therefore admits a `ref` only when it is one of `dispatch.refs`
+exactly. `main` is refused even when
+`refs/heads/main` is listed, so a Kit that promotes from `main`
+dispatches with `ref: refs/heads/main`. `gh workflow run` sends the
+default branch's short name when `--ref` is not given.
+
+A dispatch has no Markdown body, so nothing is stamped. Its `inputs`
+pass unchanged. They are the workflow's own parameters, and text added
+to one would change what the workflow runs with. The runtime's record
+of the dispatch is what attributes the run to the sandbox.
+
+`POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs`
+names a run, not a workflow, so the runtime reads the run first and
+judges its workflow file against `rerun.workflows`. GitHub reruns the
+failed jobs and the jobs that depend on them, with the privileges of
+the actor who started the run ([Re-running workflows and
+jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)).
+GitHub's documentation does not say whether a rerun job that uses an
+environment with required reviewers waits for their approval again.
+A Kit that must not get past a reviewer leaves out of
+`rerun.workflows` every workflow with a job that uses such an
+environment.
+
+The runtime refuses the requests below whatever the entry declares.
+Each one ends a run, reruns jobs that already passed, or decides an
+approval that belongs to a person or a protection rule.
+
+| Request | Endpoint, below `/repos/{owner}/{repo}/actions` |
+|---|---|
+| Cancel a run | `POST runs/{run_id}/cancel` |
+| Force-cancel a run | `POST runs/{run_id}/force-cancel` |
+| Rerun a whole run | `POST runs/{run_id}/rerun` |
+| Rerun one job | `POST jobs/{job_id}/rerun` |
+| Approve a fork pull request's run | `POST runs/{run_id}/approve` |
+| Approve or reject pending deployments | `POST runs/{run_id}/pending_deployments` |
+| Review a custom deployment protection rule | `POST runs/{run_id}/deployment_protection_rule` |
 
 ## Runtime behavior
 
@@ -124,6 +225,21 @@ A conforming runtime, for a sandbox granted this capability:
   on GitHub does, is refused.
 - **MUST** refuse review dismissals and branch-protection changes, <!-- tck: github-write@1/protection-refused -->
   whatever the entry declares.
+- **MUST** refuse a workflow dispatch unless its path names the <!-- tck: github-write@1/dispatch-bounded -->
+  workflow by a file name `dispatch.workflows` lists, its `ref` is one
+  of `dispatch.refs` exactly, and its repository is inside
+  `dispatch.repos` when that is stated. A workflow named by its number
+  and a short ref are refused.
+- **MUST NOT** stamp or otherwise change a dispatch's body. <!-- tck: github-write@1/dispatch-inputs-unchanged -->
+- **MUST** refuse a rerun of a run's failed jobs unless the run's <!-- tck: github-write@1/rerun-bounded -->
+  workflow file is one `rerun.workflows` lists and its repository is
+  inside `rerun.repos` when that is stated. The runtime reads the run's
+  workflow from GitHub before forwarding the rerun, and refuses the
+  rerun when it cannot.
+- **MUST** refuse cancelling or force-cancelling a run, rerunning a <!-- tck: github-write@1/run-control-refused -->
+  whole run or a single job, approving a run, and reviewing a pending
+  deployment or a deployment protection rule, whatever the entry
+  declares.
 - **MUST** stamp every body of an admitted write with the sandbox's <!-- tck: github-write@1/body-stamped -->
   `Sandbox-Id`, in the form above.
 - **SHOULD** add `Sandbox-Kit` to the stamp when the kit digest is <!-- tck: github-write@1/kit-stamped -->
@@ -162,14 +278,18 @@ writes from theirs.
 A workload, mixin or enclosing set can declare the capability.
 Contributions intersect, so a mixin can only narrow what the workload
 allows: the merged `actions` are those every contribution lists, and so
-are the merged `merge.methods`. `visible` wins over `hidden`. Two
-different `repos`, `merge.base` or `merge.repos` lists have no
-single-list intersection and are refused, as are two `merge.methods`
-lists with no method in common; one Kit adopts the other's list. A
-required declaration wins over optional ones.
+are the merged `merge.methods`, `dispatch.workflows`, `dispatch.refs`
+and `rerun.workflows`. A `merge`, `dispatch` or `rerun` block survives
+only while the merged `actions` still list its action. `visible` wins
+over `hidden`. Two different `repos`, `merge.base`, `merge.repos`,
+`dispatch.repos` or `rerun.repos` lists have no single-list
+intersection and are refused, as are two written-out lists with
+nothing in common; one Kit adopts the other's list. A required
+declaration wins over optional ones.
 
-One Kit alone therefore cannot add `review.approve` or
-`pull-request.merge` to a set whose other Kits declare the capability
+One Kit alone therefore cannot add `review.approve`,
+`pull-request.merge`, `workflow.dispatch` or `run.rerun-failed-jobs`,
+or a workflow or ref, to a set whose other Kits declare the capability
 without them.
 
 ## Gate

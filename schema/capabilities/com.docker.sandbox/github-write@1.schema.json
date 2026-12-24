@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "com.docker.sandbox/github-write@1",
-  "description": "Bounds on what the sandbox may write to GitHub through its API: repositories, kinds of write, and how each write is stamped with the sandbox's identity. actions is always stated; every other field narrows. Singleton; contributions intersect. A pattern is a literal with at most one *, which matches any sequence of characters including /. The @1 names the capability contract, including this config schema and observable behavior. RELEASES.md defines when versions move.",
+  "description": "Bounds on what the sandbox may write to GitHub through its API: repositories, kinds of write, and how each write is stamped with the sandbox's identity. actions is always stated; dispatch and rerun are stated exactly when actions lists the action each bounds; every other field narrows. Singleton; contributions intersect. A pattern is a literal with at most one *, which matches any sequence of characters including /. The @1 names the capability contract, including this config schema and observable behavior. RELEASES.md defines when versions move.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +15,7 @@
     "actions": {
       "type": "array",
       "uniqueItems": true,
-      "description": "The kinds of write the sandbox may perform, written out rather than supplied through a reference. An empty list admits none. review.approve and pull-request.merge are granted by name only.",
+      "description": "The kinds of write the sandbox may perform, written out rather than supplied through a reference. An empty list admits none. review.approve and pull-request.merge are granted by name only; workflow.dispatch needs dispatch and run.rerun-failed-jobs needs rerun.",
       "items": {
         "enum": [
           "pull-request.create",
@@ -27,7 +27,9 @@
           "review.comment",
           "review.request-changes",
           "review.approve",
-          "pull-request.merge"
+          "pull-request.merge",
+          "workflow.dispatch",
+          "run.rerun-failed-jobs"
         ]
       }
     },
@@ -89,6 +91,53 @@
           "description": "Patterns that narrow repos for merges. Omit to allow every repository repos admits."
         }
       }
+    },
+    "dispatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflows",
+        "refs"
+      ],
+      "description": "Rules for workflow.dispatch, stated exactly when actions lists it. The sandbox may start only the workflows named here, on the refs named here.",
+      "properties": {
+        "workflows": {
+          "$ref": "#/definitions/workflowFiles",
+          "description": "Workflow file names the sandbox may start, such as promote.yml, written out."
+        },
+        "refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Full refs the sandbox may start a workflow on, such as refs/heads/main, written out with no *. A request must name one of them exactly.",
+          "items": {
+            "type": "string",
+            "pattern": "^refs/(heads|tags)/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+          }
+        },
+        "repos": {
+          "$ref": "#/definitions/repoPatterns",
+          "description": "Patterns that narrow repos for dispatches. Omit to allow every repository repos admits."
+        }
+      }
+    },
+    "rerun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflows"
+      ],
+      "description": "Rules for run.rerun-failed-jobs, stated exactly when actions lists it.",
+      "properties": {
+        "workflows": {
+          "$ref": "#/definitions/workflowFiles",
+          "description": "Workflow file names whose runs' failed jobs the sandbox may rerun, written out."
+        },
+        "repos": {
+          "$ref": "#/definitions/repoPatterns",
+          "description": "Patterns that narrow repos for reruns. Omit to allow every repository repos admits."
+        }
+      }
     }
   },
   "definitions": {
@@ -109,6 +158,15 @@
             "$ref": "../../definitions/kit-arg.schema.json#/definitions/bearing"
           }
         ]
+      }
+    },
+    "workflowFiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]+\\.(yml|yaml)$"
       }
     }
   }
